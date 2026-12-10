@@ -1,0 +1,6 @@
+{
+  "name": "Skylens Weather",
+  "description": "A Material 3 glassmorphic weather details website displaying live conditions, hourly trends, air quality, and multi-day forecasts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

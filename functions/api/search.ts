@@ -1,13 +1,14 @@
-import { searchLocations, WeatherServiceError, type WeatherEnv } from '../../shared/weatherService.ts';
+import { searchLocations, WeatherServiceError, type WeatherEnv } from '../../shared/weatherService';
 
 interface PagesContext {
   request: Request;
-  env: WeatherEnv;
+  env?: WeatherEnv;
 }
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
   const url = new URL(context.request.url);
   const q = url.searchParams.get('q') ?? '';
+  const env = context.env ?? {};
 
   if (q.trim().length < 2) {
     return Response.json({ results: [] }, {
@@ -16,7 +17,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   }
 
   try {
-    const results = await searchLocations(q, context.env);
+    const results = await searchLocations(q, env);
     return Response.json({ results }, {
       headers: { 'Cache-Control': 'public, max-age=300' },
     });

@@ -1,15 +1,16 @@
-import { getWeatherFromSearchParams, WeatherServiceError, type WeatherEnv } from '../../shared/weatherService.ts';
+import { getWeatherFromSearchParams, WeatherServiceError, type WeatherEnv } from '../../shared/weatherService';
 
 interface PagesContext {
   request: Request;
-  env: WeatherEnv;
+  env?: WeatherEnv;
 }
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
   const url = new URL(context.request.url);
+  const env = context.env ?? {};
 
   try {
-    const payload = await getWeatherFromSearchParams(url.searchParams, context.env);
+    const payload = await getWeatherFromSearchParams(url.searchParams, env);
     return Response.json(payload, {
       headers: { 'Cache-Control': 'public, max-age=180' },
     });

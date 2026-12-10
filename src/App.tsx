@@ -18,10 +18,27 @@ import { WeatherVisual } from './components/WeatherVisuals';
 import { HourlyForecast } from './components/HourlyForecast';
 import { WeatherDetailsGrid } from './components/WeatherDetailsGrid';
 import { DailyForecast } from './components/DailyForecast';
+import { getWeatherFromSearchParams, searchLocations } from '../shared/weatherService';
 
 const RECENT_STORAGE_KEY = 'skylens_recent_cities_v1';
 const UNIT_STORAGE_KEY = 'skylens_temp_unit_v1';
 const THEME_STORAGE_KEY = 'skylens_theme_v1';
+
+function safeStorageGet(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeStorageSet(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage quota or restricted-context errors
+  }
+}
 
 interface SavedCity {
   name: string;
@@ -33,15 +50,19 @@ interface SavedCity {
 
 export default function App() {
   const [unit, setUnit] = useState<TempUnit>(() => {
-    const saved = localStorage.getItem(UNIT_STORAGE_KEY);
+    const saved = safeStorageGet(UNIT_STORAGE_KEY);
     return saved === 'f' ? 'f' : 'c';
   });
 
   const [isDark, setIsDark] = useState<boolean>(() => {
-    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    const saved = safeStorageGet(THEME_STORAGE_KEY);
     if (saved === 'dark') return true;
     if (saved === 'light') return false;
-    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+    try {
+      return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+    } catch {
+      return false;
+    }
   });
 
   const [weather, setWeather] = useState<WeatherResponse | null>(null);
@@ -57,7 +78,7 @@ export default function App() {
 
   const [recentCities, setRecentCities] = useState<SavedCity[]>(() => {
     try {
-      const raw = localStorage.getItem(RECENT_STORAGE_KEY);
+      const raw = safeStorageGet(RECENT_STORAGE_KEY);
       if (!raw) return [];
       const parsed = JSON.parse(raw);
       return Array.isArray(parsed) ? parsed.slice(0, 5) : [];
@@ -76,11 +97,11 @@ export default function App() {
     } else {
       root.classList.remove('dark');
     }
-    localStorage.setItem(THEME_STORAGE_KEY, isDark ? 'dark' : 'light');
+    safeStorageSet(THEME_STORAGE_KEY, isDark ? 'dark' : 'light');
   }, [isDark]);
 
   useEffect(() => {
-    localStorage.setItem(UNIT_STORAGE_KEY, unit);
+    safeStorageSet(UNIT_STORAGE_KEY, unit);
   }, [unit]);
 
   useEffect(() => {
@@ -99,7 +120,7 @@ export default function App() {
         (c) => !(Math.abs(c.lat - city.lat) < 0.05 && Math.abs(c.lon - city.lon) < 0.05)
       );
       const next = [city, ...filtered].slice(0, 5);
-      localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(next));
+      safeStorageSet(RECENT_STORAGE_KEY, JSON.stringify(next));
       return next;
     });
   }, []);
@@ -127,13 +148,20 @@ export default function App() {
         if (params.region) qs.set('region', params.region);
         if (params.country) qs.set('country', params.country);
 
+        let payload: WeatherResponse;
         const res = await fetch(`/api/weather?${qs.toString()}`);
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data?.error || 'Unable to load weather details.');
-        }
+        const contentType = res.headers.get('content-type') ?? '';
 
-        const payload = data as WeatherResponse;
+        if (contentType.includes('application/json')) {
+          const data = await res.json();
+          if (!res.ok) {
+            throw new Error(data?.error || 'Unable to load weather details.');
+          }
+          payload = data as WeatherResponse;
+        } else {
+          // Static-only hosting fallback: query CORS-enabled Open-Meteo directly
+          payload = await getWeatherFromSearchParams(qs, {});
+        }
         setWeather(payload);
         lastCoordsRef.current = {
           lat: payload.location.lat,
@@ -189,10 +217,20 @@ export default function App() {
         const res = await fetch(`/api/search?q=${encodeURIComponent(trimmed)}`, {
           signal: controller.signal,
         });
-        const data = await res.json();
-        if (res.ok && Array.isArray(data.results)) {
-          setSearchResults(data.results);
-          setActiveIndex(-1);
+        const contentType = res.headers.get('content-type') ?? '';
+        if (contentType.includes('application/json')) {
+          const data = await res.json();
+          if (res.ok && Array.isArray(data.results)) {
+            setSearchResults(data.results);
+            setActiveIndex(-1);
+          }
+        } else {
+          // Static-only hosting fallback: query CORS-enabled Open-Meteo geocoding directly
+          const results = await searchLocations(trimmed, {});
+          if (!controller.signal.aborted) {
+            setSearchResults(results);
+            setActiveIndex(-1);
+          }
         }
       } catch {
         // Ignore aborted requests

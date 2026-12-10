@@ -4,7 +4,7 @@ import type {
   LocationSearchResult,
   WeatherConditionKind,
   WeatherResponse,
-} from '../src/types/weather.ts';
+} from '../src/types/weather';
 
 export interface WeatherEnv {
   OPENWEATHER_API_KEY?: string;
@@ -194,12 +194,11 @@ export async function searchLocations(query: string, env: WeatherEnv): Promise<L
 async function reverseGeocodeOpenMeteo(lat: number, lon: number): Promise<{ name: string; region?: string; country: string }> {
   try {
     const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=10`;
-    const res = await fetch(url, {
-      headers: {
-        Accept: 'application/json',
-        'User-Agent': 'SkylensWeatherApp/1.0',
-      },
-    });
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (typeof window === 'undefined') {
+      headers['User-Agent'] = 'SkylensWeatherApp/1.0';
+    }
+    const res = await fetch(url, { headers });
     if (res.ok) {
       const data = (await res.json()) as {
         address?: {
